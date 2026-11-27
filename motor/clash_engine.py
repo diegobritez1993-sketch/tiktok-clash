@@ -40,6 +40,12 @@ FI = os.path.join(HERE, "fonts", "Poppins-BoldItalic.ttf")
 FM = os.path.join(HERE, "fonts", "Poppins-Medium.ttf")
 HANDLE = "@misterd.coc"
 WHITE = (255, 255, 255); YELLOW = (255, 214, 10); RED = (255, 70, 55); GREEN = (70, 230, 120); GREY = (190, 195, 215)
+EN = os.environ.get("CLASH_LANG", "es") == "en"   # versión Clapper: textos fijos en inglés, la VOZ sigue en español
+TXT = {"comment": "DROP IT IN THE COMMENTS!" if EN else "¡DEJALO EN LOS COMENTARIOS!",
+       "got_it": "DID YOU GET IT? COMMENT!" if EN else "¿ACERTASTE? ¡COMENTÁ!",
+       "follow1": "FOLLOW FOR MORE" if EN else "SEGUÍ PARA MÁS",
+       "follow2": "CLASH NEWS" if EN else "NOVEDADES DE CLASH",
+       "follow_vo": "¡Seguime para más novedades de Clash!"}
 COL = {"w": WHITE, "y": YELLOW, "r": RED, "g": GREEN}
 PALETTE = [((214, 48, 32), (90, 10, 10)), ((30, 120, 230), (8, 30, 90)), ((140, 60, 220), (40, 10, 80)),
            ((30, 170, 80), (6, 55, 25)), ((240, 130, 20), (90, 40, 5)), ((20, 170, 200), (5, 50, 70))]
@@ -253,7 +259,7 @@ def draw_scene(canvas, sc, lt, idx):
     elif typ == "stat":
         if sc.get("title"): lines_stack(canvas, [(sc["title"], "w")], lt, 420, sizes=(84,), out=out)
         v = sc["value"]; k = ease_out((lt - 0.4) / 1.4)
-        num = f'{sc.get("prefix","")}{(v * k):,.0f}{sc.get("suffix","")}'.replace(",", ".")
+        num = f'{sc.get("prefix","")}{(v * k):,.0f}{sc.get("suffix","")}'.replace(",", "," if EN else ".")
         im = fit(num, 300, fill=YELLOW, stroke=14)
         punch = 1 + 0.12 * math.exp(-max(0, lt - 1.8) * 8) * (lt > 1.8)
         paste(canvas, im, W / 2, 900, back((lt - 0.3) / 0.3) * out * punch)
@@ -299,7 +305,7 @@ def draw_scene(canvas, sc, lt, idx):
         for i, o in enumerate(sc.get("options", [])):
             c = [GREEN, RED, (30, 120, 230), (240, 130, 20)][i % 4]
             paste(canvas, pill(o, c, 64), W / 2, 1180 + i * 150, back((lt - 1.0 - 0.2 * i) / 0.3) * out)
-        paste(canvas, fit("¡DEJALO EN LOS COMENTARIOS!", 58, stroke=7), W / 2, 1180 + len(sc.get("options", [])) * 150 + 40, ease_out((lt - 1.6) / 0.3) * out)
+        paste(canvas, fit(TXT["comment"], 58, stroke=7), W / 2, 1180 + len(sc.get("options", [])) * 150 + 40, ease_out((lt - 1.6) / 0.3) * out)
     elif typ == "trivia":
         paste(canvas, pill("TRIVIA", (230, 160, 0), 56, (20, 20, 30)), W / 2, 320, back((lt - 0.05) / 0.3) * out)
         lines_stack(canvas, [(l, "w" if i == 0 else "y") for i, l in enumerate(sc["q"])], lt, 440, sizes=(92, 104), out=out)
@@ -318,9 +324,9 @@ def draw_scene(canvas, sc, lt, idx):
             k = ((lt - cd_start) % 0.8) / 0.8
             paste(canvas, text_img(str(max(1, n)), 220, fill=YELLOW, stroke=12), W / 2, 1480, back(k / 0.35) * (1 - ease_in((k - 0.75) / 0.25)))
         elif lt >= reveal:
-            paste(canvas, fit("¿ACERTASTE? ¡COMENTÁ!", 70, stroke=8), W / 2, 1470, back((lt - reveal - 0.3) / 0.3) * out)
+            paste(canvas, fit(TXT["got_it"], 70, stroke=8), W / 2, 1470, back((lt - reveal - 0.3) / 0.3) * out)
     elif typ == "outro":
-        lines_stack(canvas, [("SEGUÍ PARA MÁS", "w"), ("NOVEDADES DE CLASH", "y")], lt, 640, sizes=(100, 96))
+        lines_stack(canvas, [(TXT["follow1"], "w"), (TXT["follow2"], "y")], lt, 640, sizes=(100, 96))
         paste(canvas, pill(HANDLE, (20, 20, 40), 80, YELLOW), W / 2, 1060, back((lt - 0.5) / 0.35) * (1 + 0.05 * math.sin(lt * 6)))
         paste(canvas, icon("star", 150), W / 2, 1300, back((lt - 0.8) / 0.35), rot=10 * math.sin(lt * 3))
     if sc.get("card"):
@@ -336,10 +342,10 @@ def draw_scene(canvas, sc, lt, idx):
     if idx == 0:
         paste(canvas, clash_tag(), W / 2, 200, back((lt - 0.05) / 0.3) * out)
     if sc.get("source"):
-        paste(canvas, fit("Fuente: " + sc["source"], 34, stroke=5, font=FM, fill=GREY), W / 2, 1585, ease_out((lt - 0.8) / 0.3) * out)
+        paste(canvas, fit(("Source: " if EN else "Fuente: ") + sc["source"], 34, stroke=5, font=FM, fill=GREY), W / 2, 1585, ease_out((lt - 0.8) / 0.3) * out)
 
 # ---------------- voz en off (Piper, voz masculina gratuita "carlfm") ----------------
-VOICE = os.path.join(HERE, "voz", "es-carlfm-x-low.onnx")
+VOICE = os.environ.get("CLASH_VOICE") or os.path.join(HERE, "voz", "es-carlfm-x-low.onnx")
 def _ensure_piper():
     try:
         import piper  # noqa
@@ -528,7 +534,7 @@ class Episode:
         vox = np.zeros(n, np.float32)
         if self.voice:
             for sc in self.scenes:
-                txt = sc.get("vo") or ("¡Seguime para más novedades de Clash!" if sc["type"] == "outro" else "")
+                txt = sc.get("vo") or (TXT["follow_vo"] if sc["type"] == "outro" else "")
                 if not txt: continue
                 at = sc["t0"] + sc.get("vo_t", 0.25); room = sc["dur"] - sc.get("vo_t", 0.25) - 0.2
                 v = tts(txt, room, SR)
