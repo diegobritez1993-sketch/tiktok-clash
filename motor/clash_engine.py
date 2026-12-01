@@ -3,6 +3,7 @@
 Un episodio es una lista de escenas (dicts). Cada escena dura `dur` segundos y tiene un `type`:
   hook      : lines=[(texto, color_key)], kicker="NOTICIA"         -> gancho grande
   stat      : value=186, prefix="", suffix="%", label="...", sub="...", source="..."  -> número que cuenta
+              (nosep=True para años: 2012 en vez de 2.012)
   change    : name="FLECHA CONGELADA", before="40%", after="45%", label="RALENTIZACIÓN", up=True, source=""
   list      : title="...", items=["...", "..."], icon="up"/"down"/"star"/"check"  -> ítems uno por uno
   versus    : title="...", left=("A", "valor"), right=("B", "valor")
@@ -259,7 +260,7 @@ def draw_scene(canvas, sc, lt, idx):
     elif typ == "stat":
         if sc.get("title"): lines_stack(canvas, [(sc["title"], "w")], lt, 420, sizes=(84,), out=out)
         v = sc["value"]; k = ease_out((lt - 0.4) / 1.4)
-        num = f'{sc.get("prefix","")}{(v * k):,.0f}{sc.get("suffix","")}'.replace(",", "," if EN else ".")
+        num = f'{sc.get("prefix","")}{(v * k):,.0f}{sc.get("suffix","")}'.replace(",", "" if sc.get("nosep") else ("," if EN else "."))
         im = fit(num, 300, fill=YELLOW, stroke=14)
         punch = 1 + 0.12 * math.exp(-max(0, lt - 1.8) * 8) * (lt > 1.8)
         paste(canvas, im, W / 2, 900, back((lt - 0.3) / 0.3) * out * punch)
