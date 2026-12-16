@@ -7,7 +7,10 @@ Diego graba hablando a cámara (frontal, vertical). Este motor:
   3. Zooms dinámicos con keyframes: cambia el encuadre en cada corte y hace "punch-in" en palabras clave (`punch`).
   4. Subtítulos palabra por palabra (transcripción con faster-whisper; `fix` corrige palabras).
   5. Gráficos y B-roll del estilo de siempre (solo imágenes de capturas/): `events` con tiempos del CRUDO.
-  6. "CLASH OF CLANS" grande al inicio. Música original del motor (baja, con ducking) + efectos.
+  6. "CLASH OF CLANS" grande al inicio. SIN música (pedido de Diego 16/12): solo efectos en transiciones
+     (`transitions=[t...]`: whoosh + flash + golpe de zoom, donde quede bien, no en cada corte) y al aparecer textos.
+  7. Voz más grave y cálida (rubberband pitch 0.94 + realce de graves). No tapar la cara: textos arriba (y≈250),
+     stickers/tarjetas chicas abajo a los costados (y≈1200-1300), subtítulos abajo (y=1560).
 
 Eventos (t0, t1 en segundos del crudo):
   dict(t0, t1, kind="pill", text="...", color=(r,g,b), y=300, size=60)          -> cartel arriba
@@ -48,11 +51,12 @@ def duration(src):
 
 class CamEpisode:
     def __init__(self, src, events=(), cuts=(), fix=None, fix_phrases=None, punch=(), title="", kicker="", start=None, end=None,
-                 pad=0.09, min_sil=0.32, min_keep=0.4, music_gain=0.10, seed=7):
+                 pad=0.09, min_sil=0.32, min_keep=0.4, music_gain=0.0, seed=7, transitions=(), voice_pitch=0.94, sub_y=1560):
         self.src = src if os.path.isabs(src) else os.path.join(ROOT, src)
         self.events = list(events); self.fix = fix or {}; self.fix_phrases = fix_phrases or {}; self.punch = list(punch)
         self.title, self.kicker = title, kicker
         self.music_gain, self.seed = music_gain, seed
+        self.transitions, self.voice_pitch, self.sub_y = list(transitions), voice_pitch, sub_y
         dur = duration(self.src)
         rem = [(s, e if e is not None else dur) for s, e in silences(self.src, d=min_sil)]
         rem = [(s + pad if s > 0.01 else 0.0, e - pad if e < dur - 0.01 else dur) for s, e in rem]
@@ -82,7 +86,7 @@ class CamEpisode:
     # ---- paso 1: cortar + limpiar ----
     def prep(self):
         vid, wav = os.path.join(self.work, "clean.mp4"), os.path.join(self.work, "clean.wav")
-        sig = json.dumps(self.keep)
+        sig = json.dumps([self.keep, self.voice_pitch])
         stamp = os.path.join(self.work, "keep.json")
         if os.path.exists(vid) and os.path.exists(stamp) and open(stamp).read() == sig: return vid, wav
         lst = os.path.join(self.work, "list.txt"); segs = []
@@ -97,7 +101,8 @@ class CamEpisode:
         cat = os.path.join(self.work, "cat.mkv")
         sh(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", cat])
         sh(["ffmpeg", "-y", "-loglevel", "error", "-i", cat, "-map", "0:v", "-c", "copy", vid,
-            "-map", "0:a", "-ac", "1", "-af", "highpass=f=90,lowpass=f=12000,afftdn=nr=14:nf=-32:tn=1,"
+            "-map", "0:a", "-ac", "1", "-af", f"highpass=f=75,lowpass=f=12000,afftdn=nr=14:nf=-32:tn=1,"
+            f"rubberband=pitch={self.voice_pitch}:formant=shifted,lowshelf=f=160:g=4,equalizer=f=3500:t=o:w=1.5:g=-3,"
             "acompressor=threshold=-20dB:ratio=3:attack=8:release=120:makeup=2,loudnorm=I=-15:TP=-1.5:LRA=9,aresample=44100", wav])
         open(stamp, "w").write(sig)
         return vid, wav
@@ -169,6 +174,9 @@ class CamEpisode:
         for p in self.punch:
             pt = self.tmap(p)
             if pt - 0.05 <= t <= pt + 0.9: zz += 0.12 * math.sin(math.pi * min(1, (t - pt + 0.05) / 0.95))
+        for tr in self.transitions:
+            d = t - self.tmap(tr)
+            if 0 <= d < 0.3: zz += 0.18 * (1 - ease_out(d / 0.3))
         return zz + 0.012 * math.sin(t * 0.8)
 
     def cam_frame(self, raw, t, seg_starts):
@@ -214,20 +222,24 @@ class CamEpisode:
         if t > 2.2: return
         out = 1 - ease_out((t - 1.95) / 0.25) if t > 1.95 else 1.0
         big = pill("CLASH OF CLANS", (214, 140, 0), 100, WHITE)
-        paste(canvas, big, W / 2, 330, back(t / 0.35, 3) * out * (1 + 0.03 * math.sin(t * 7)), rot=-2)
+        paste(canvas, big, W / 2, 250, back(t / 0.35, 3) * out * (1 + 0.03 * math.sin(t * 7)), rot=-2)
         if self.kicker:
-            paste(canvas, pill(self.kicker, (140, 60, 220), 58), W / 2, 520, back((t - 0.25) / 0.3) * out)
+            paste(canvas, pill(self.kicker, (140, 60, 220), 58), W / 2, 400, back((t - 0.25) / 0.3) * out)
 
     def frame_at(self, raw, t, ws_chunks, seg_starts, full_on):
         canvas = self.cam_frame(raw, t, seg_starts)
         # viñeta suave
         canvas.alpha_composite(self._vign)
+        for tr in self.transitions:
+            d = t - self.tmap(tr)
+            if 0 <= d < 0.22:
+                fl = Image.new("RGBA", (W, H), (255, 255, 255, int(170 * (1 - d / 0.22)))); canvas.alpha_composite(fl)
         self.draw_events(canvas, t)
         self.intro(canvas, t)
         # subtítulo
         for ch in ws_chunks:
             if ch[0][0] - 0.05 <= t < max(ch[-1][1] + 0.12, ch[0][0] + 0.4):
-                im = self.sub_img(ch, t); y = 1480
+                im = self.sub_img(ch, t); y = self.sub_y
                 paste(canvas, im, W / 2, y, back((t - ch[0][0] + 0.05) / 0.16, 2) ); break
         # barra de progreso
         d = ImageDraw.Draw(canvas); d.rounded_rectangle((60, 110, W - 60, 124), 7, fill=(0, 0, 0, 140))
@@ -272,12 +284,13 @@ class CamEpisode:
         for ev in self.events:
             t0 = self.tmap(ev["t0"])
             if ev["kind"] in ("full", "card", "versus"): add(whoosh(), t0 - 0.15, 0.30)
-            elif ev["kind"] in ("pill", "big", "sticker", "icon"): add(pop(700 + 50 * (hash(ev.get("text", ev["kind"])) % 6)), t0 + 0.05, 0.28)
-        for p in self.punch: add(boom(), self.tmap(p), 0.25)
+            elif ev["kind"] in ("pill", "big", "sticker", "icon"): add(pop(650 + 60 * (len(ev.get("text", "x")) % 6)), t0 + 0.05, 0.45)
+        for p in self.punch: add(boom(), self.tmap(p), 0.22)
+        for tr in self.transitions: add(whoosh(0.4), self.tmap(tr) - 0.2, 0.55); add(boom(), self.tmap(tr), 0.35)
         talking = np.convolve((np.abs(vox) > 0.03).astype(np.float32), np.ones(int(SR * 0.3)) / (SR * 0.3), "same")
         duck = 1 - 0.65 * np.clip(talking * 3, 0, 1); duck = np.pad(duck, (0, n - len(duck)), constant_values=1)
-        mus = E.make_music(n / SR, self.seed, SR)[:n]
-        mix = aud + mus * self.music_gain * 2.2 * duck
+        mix = aud * 0.9
+        if self.music_gain > 0: mix = mix + E.make_music(n / SR, self.seed, SR)[:n] * self.music_gain * 2.2 * duck
         mix[:len(vox)] += vox * 1.0
         mix = np.tanh(mix * 1.05); mix = mix / (np.abs(mix).max() + 1e-9) * 0.89
         pcm = (np.repeat(mix[:, None], 2, axis=1) * 32767).astype(np.int16)
