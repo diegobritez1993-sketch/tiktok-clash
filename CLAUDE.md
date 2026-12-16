@@ -1,5 +1,18 @@
 # TikTok @misterd.coc — producción automática de videos de Clash of Clans
 
+## ⚠️ NUEVO MODO desde el 16/12/2026 (manda sobre lo de abajo)
+- **Trivias**: siguen automáticas como siempre (animadas, voz IA): cortas lun/mié/vie y trivia larga de YouTube jue/dom.
+- **Todo lo demás lo graba Diego a cámara.** Claude le pasa los guiones (voseo, ~25-35 s, con loop: al final vuelve a
+  decir el inicio). Diego manda "Video 1, 2, 3...", Claude edita con `motor/camara.py` (episodio en
+  `episodios/AAAA-MM-DD_HHMM_camara-<slug>.py`, crudo en `crudos/`) y programa TikTok + Short de YouTube.
+- **Horarios: desde las 19:00, uno por hora (19, 20, 21, 22)**; la trivia va primero (19:00) los días que hay trivia.
+- **Estilo de edición con cámara (pedido de Diego)**: SIN música, solo efectos de sonido en transiciones (donde quede bien,
+  no en cada corte) y cuando aparecen textos; cortar silencios y trabas; reducir ruido; voz un poco más grave y cálida;
+  mejorar la imagen (cámara frontal); zooms dinámicos; "CLASH OF CLANS" grande al inicio; subtítulos; B-roll y stickers
+  de `capturas/` como siempre pero **sin tapar la cara** (textos arriba, stickers chicos abajo a los costados).
+- En TikTok, los videos con cámara van con `isAigc: false` (las trivias siguen con `true`).
+- La tarea programada diaria automática quedó pausada el 16/12/2026.
+
 Cuenta de TikTok de Diego (Paraguay, zona America/Asuncion), creador de Clash of Clans ("Clash con Mister").
 Español rioplatense/paraguayo con voseo ("mirá", "tenés", "dejalo"). Videos verticales 1080x1920, sin cara ni voz:
 motion graphics con texto + efectos de sonido, generados con `motor/clash_engine.py`.
