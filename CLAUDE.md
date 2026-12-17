@@ -1,17 +1,22 @@
 # TikTok @misterd.coc — producción automática de videos de Clash of Clans
 
 ## ⚠️ NUEVO MODO desde el 16/12/2026 (manda sobre lo de abajo)
-- **Trivias**: siguen automáticas como siempre (animadas, voz IA): cortas lun/mié/vie y trivia larga de YouTube jue/dom.
+- **Trivias**: siguen automáticas como siempre (animadas, voz IA), con la tarea programada de solo trivias:
+  - **Trivia corta**: lunes, miércoles y viernes a las **18:00** (TikTok 7762882 + Short YouTube 7849138), mismo formato
+    de siempre (hook + 3 escenas `trivia` + outro, música y voz IA, `isAigc: true`).
+  - **Trivia larga** (YouTube 16:9, ~4 min): jueves y domingo a las **18:00**, solo marca 7849138 (ver sección abajo).
 - **Todo lo demás lo graba Diego a cámara.** Claude le pasa los guiones (voseo, ~25-35 s, con loop: al final vuelve a
   decir el inicio). Diego manda "Video 1, 2, 3...", Claude edita con `motor/camara.py` (episodio en
   `episodios/AAAA-MM-DD_HHMM_camara-<slug>.py`, crudo en `crudos/`) y programa TikTok + Short de YouTube.
-- **Horarios: desde las 19:00, uno por hora (19, 20, 21, 22)**; la trivia va primero (19:00) los días que hay trivia.
+- **Horarios de los videos con cámara: desde las 19:00, uno por hora (19, 20, 21, 22)**. Las trivias van a las 18:00.
 - **Estilo de edición con cámara (pedido de Diego)**: SIN música, solo efectos de sonido en transiciones (donde quede bien,
   no en cada corte) y cuando aparecen textos; cortar silencios y trabas; reducir ruido; voz un poco más grave y cálida;
   mejorar la imagen (cámara frontal); zooms dinámicos; "CLASH OF CLANS" grande al inicio; subtítulos; B-roll y stickers
   de `capturas/` como siempre pero **sin tapar la cara** (textos arriba, stickers chicos abajo a los costados).
 - En TikTok, los videos con cámara van con `isAigc: false` (las trivias siguen con `true`).
-- La tarea programada diaria automática quedó pausada el 16/12/2026.
+- La tarea programada ahora hace SOLO trivias (lun/mié/vie corta, jue/dom larga, siempre 18:00). Ya no produce los
+  videos de los otros pilares (esos los graba Diego). La sección "Tarea diaria" de abajo vale solo para el formato de
+  las trivias cortas (investigación, verificación, imágenes, voz, títulos, hashtags, programación).
 
 Cuenta de TikTok de Diego (Paraguay, zona America/Asuncion), creador de Clash of Clans ("Clash con Mister").
 Español rioplatense/paraguayo con voseo ("mirá", "tenés", "dejalo"). Videos verticales 1080x1920, sin cara ni voz:
