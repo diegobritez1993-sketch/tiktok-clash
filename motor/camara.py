@@ -51,14 +51,22 @@ def duration(src):
 
 class CamEpisode:
     def __init__(self, src, events=(), cuts=(), fix=None, fix_phrases=None, punch=(), title="", kicker="", start=None, end=None,
-                 pad=0.09, min_sil=0.32, min_keep=0.4, music_gain=0.0, seed=7, transitions=(), voice_pitch=0.94, sub_y=1560):
+                 pad=0.09, min_sil=0.32, min_keep=0.4, music_gain=0.0, seed=7, transitions=(), voice_pitch=0.94, sub_y=1560,
+                 script=None, zoom_base=1.0, face_y=0.40, face_x=0.5, tag=False, looks=None, sil_db=-35, img_eq=None, voice_light=False):
         self.src = src if os.path.isabs(src) else os.path.join(ROOT, src)
         self.events = list(events); self.fix = fix or {}; self.fix_phrases = fix_phrases or {}; self.punch = list(punch)
         self.title, self.kicker = title, kicker
         self.music_gain, self.seed = music_gain, seed
         self.transitions, self.voice_pitch, self.sub_y = list(transitions), voice_pitch, sub_y
+        # script: texto leído (si no hay transcripción, los subtítulos se alinean al habla)
+        # zoom_base/face_y: encuadre base (gran angular 0.5x -> zoom_base≈1.25, face_y≈0.33)
+        # looks: {índice de segmento: "bw"|"teal"|"warm"|"pop"} filtros de color por tramo
+        self.script, self.zoom_base, self.face_y, self.looks = script, zoom_base, face_y, dict(looks or {})
+        self.face_x, self.tag = face_x, tag
+        self.img_eq = img_eq or "eq=contrast=1.06:saturation=1.12:brightness=0.015"
+        self.voice_light = voice_light
         dur = duration(self.src)
-        rem = [(s, e if e is not None else dur) for s, e in silences(self.src, d=min_sil)]
+        rem = [(s, e if e is not None else dur) for s, e in silences(self.src, db=sil_db, d=min_sil)]
         rem = [(s + pad if s > 0.01 else 0.0, e - pad if e < dur - 0.01 else dur) for s, e in rem]
         rem += list(cuts)
         if start: rem.append((0.0, start))
@@ -86,7 +94,7 @@ class CamEpisode:
     # ---- paso 1: cortar + limpiar ----
     def prep(self):
         vid, wav = os.path.join(self.work, "clean.mp4"), os.path.join(self.work, "clean.wav")
-        sig = json.dumps([self.keep, self.voice_pitch])
+        sig = json.dumps([self.keep, self.voice_pitch, self.img_eq, self.voice_light])
         stamp = os.path.join(self.work, "keep.json")
         if os.path.exists(vid) and os.path.exists(stamp) and open(stamp).read() == sig: return vid, wav
         lst = os.path.join(self.work, "list.txt"); segs = []
@@ -94,16 +102,19 @@ class CamEpisode:
             f = os.path.join(self.work, f"seg{i:02d}.mkv"); segs.append(f)
             sh(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{a:.3f}", "-i", self.src, "-t", f"{b - a:.3f}",
                 "-vf", "hqdn3d=1.5:1.5:6:6,scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,"
-                       "unsharp=5:5:0.75:5:5:0,eq=contrast=1.06:saturation=1.12:brightness=0.015,fps=30",
+                       "unsharp=5:5:0.75:5:5:0," + self.img_eq + ",fps=30",
                 "-af", f"aresample=44100,afade=t=in:d=0.012,afade=t=out:st={max(0, b - a - 0.012):.3f}:d=0.012",
                 "-c:v", "libx264", "-preset", "fast", "-crf", "14", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", f])
         open(lst, "w").write("".join(f"file '{f}'\n" for f in segs))
         cat = os.path.join(self.work, "cat.mkv")
         sh(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", cat])
         sh(["ffmpeg", "-y", "-loglevel", "error", "-i", cat, "-map", "0:v", "-c", "copy", vid,
-            "-map", "0:a", "-ac", "1", "-af", f"highpass=f=75,lowpass=f=12000,afftdn=nr=14:nf=-32:tn=1,"
+            "-map", "0:a", "-ac", "1", "-af",
+            (f"highpass=f=70,afftdn=nr=8:nf=-38:tn=1,rubberband=pitch={self.voice_pitch}:formant=shifted,lowshelf=f=160:g=2,"
+             "alimiter=limit=0.89:attack=3:release=60,loudnorm=I=-15:TP=-1.5:LRA=11,aresample=44100") if self.voice_light else
+            (f"highpass=f=75,lowpass=f=12000,afftdn=nr=14:nf=-32:tn=1,"
             f"rubberband=pitch={self.voice_pitch}:formant=shifted,lowshelf=f=160:g=4,equalizer=f=3500:t=o:w=1.5:g=-3,"
-            "acompressor=threshold=-20dB:ratio=3:attack=8:release=120:makeup=2,loudnorm=I=-15:TP=-1.5:LRA=9,aresample=44100", wav])
+            "acompressor=threshold=-20dB:ratio=3:attack=8:release=120:makeup=2,loudnorm=I=-15:TP=-1.5:LRA=9,aresample=44100"), wav])
         open(stamp, "w").write(sig)
         return vid, wav
 
@@ -111,6 +122,8 @@ class CamEpisode:
     def words(self):
         cache = os.path.join(self.work, "words.json")
         if os.path.exists(cache): ws = json.load(open(cache))
+        elif self.script is not None:
+            ws = self.align_script() if self.script.strip() else []; json.dump(ws, open(cache, "w"), ensure_ascii=False)
         else:
             from faster_whisper import WhisperModel
             a16 = os.path.join(self.work, "a16.wav")
@@ -141,6 +154,21 @@ class CamEpisode:
             w_[0] = max(w_[0], w_[1] - 0.75)
         return out
 
+    def align_script(self):
+        """Sin modelo de transcripción: reparte las palabras del guion sobre los tramos con voz (tiempo del crudo),
+        en proporción a su largo. Los cortes entre tramos coinciden con pausas, así que cada frase queda cerca."""
+        words = self.script.split(); wts = [len(w_) + 1.5 for w_ in words]; tot = sum(wts)
+        T = self.total; out = []; acc = 0.0
+        def raw_of(te):
+            a_acc = 0.0
+            for a, b in self.keep:
+                if te <= a_acc + (b - a) + 1e-6: return a + (te - a_acc)
+                a_acc += b - a
+            return self.keep[-1][1]
+        for w_, wt in zip(words, wts):
+            d = T * wt / tot; out.append([raw_of(acc + 0.01), raw_of(acc + d - 0.01), w_]); acc += d
+        return out
+
     # ---- subtítulos en bloques de 2-4 palabras ----
     def chunks(self, ws):
         ch, cur = [], []
@@ -168,7 +196,7 @@ class CamEpisode:
     # ---- encuadre (zoom keyframes) ----
     def zoom_at(self, t, seg_starts):
         k = max(i for i, s in enumerate(seg_starts) if s <= t + 1e-6)
-        levels = [1.00, 1.16, 1.07, 1.24, 1.10]
+        levels = [self.zoom_base * l for l in (1.00, 1.16, 1.07, 1.26, 1.10, 1.20)]
         z_prev, z = levels[(k - 1) % len(levels)] if k else 1.0, levels[k % len(levels)]
         e = ease_out((t - seg_starts[k]) / 0.22); zz = z_prev + (z - z_prev) * e
         for p in self.punch:
@@ -179,11 +207,27 @@ class CamEpisode:
             if 0 <= d < 0.3: zz += 0.18 * (1 - ease_out(d / 0.3))
         return zz + 0.012 * math.sin(t * 0.8)
 
+    def look(self, img, t, seg_starts):
+        if not self.looks: return img
+        k = max(i for i, s_ in enumerate(seg_starts) if s_ <= t + 1e-6); lk = self.looks.get(k)
+        if not lk: return img
+        a = np.asarray(img.convert("RGB")).astype(np.int16)
+        if lk == "bw":
+            g = (a[..., 0] * 0.3 + a[..., 1] * 0.59 + a[..., 2] * 0.11); g = np.clip((g - 128) * 1.35 + 128, 0, 255)
+            a = np.repeat(g[..., None], 3, axis=2)
+        elif lk == "teal":
+            a = a + np.array([-18, 6, 26]); a[..., 0] = a[..., 0] + (a[..., 0] > 140) * 22
+        elif lk == "warm":
+            a = a + np.array([26, 8, -22])
+        elif lk == "pop":
+            m = a.mean(axis=2, keepdims=True); a = m + (a - m) * 1.55
+        return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert("RGBA")
+
     def cam_frame(self, raw, t, seg_starts):
         z = self.zoom_at(t, seg_starts)
         img = Image.fromarray(raw)
         if z > 1.001:
-            cw, ch = W / z, H / z; cx, cy = W / 2, H * 0.40
+            cw, ch = W / z, H / z; cx, cy = W * self.face_x, H * self.face_y
             x0 = min(max(0, cx - cw / 2), W - cw); y0 = min(max(0, cy - ch / 2), H - ch)
             img = img.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize((W, H), Image.BILINEAR)
         return img.convert("RGBA")
@@ -227,7 +271,7 @@ class CamEpisode:
             paste(canvas, pill(self.kicker, (140, 60, 220), 58), W / 2, 400, back((t - 0.25) / 0.3) * out)
 
     def frame_at(self, raw, t, ws_chunks, seg_starts, full_on):
-        canvas = self.cam_frame(raw, t, seg_starts)
+        canvas = self.look(self.cam_frame(raw, t, seg_starts), t, seg_starts)
         # viñeta suave
         canvas.alpha_composite(self._vign)
         for tr in self.transitions:
@@ -235,6 +279,9 @@ class CamEpisode:
             if 0 <= d < 0.22:
                 fl = Image.new("RGBA", (W, H), (255, 255, 255, int(170 * (1 - d / 0.22)))); canvas.alpha_composite(fl)
         self.draw_events(canvas, t)
+        if self.tag and t > 2.2:
+            if not hasattr(self, "_tag"): self._tag = pill("CLASH OF CLANS", (214, 140, 0), 44, WHITE)
+            paste(canvas, self._tag, W / 2, 190, 1.0)
         self.intro(canvas, t)
         # subtítulo
         for ch in ws_chunks:
