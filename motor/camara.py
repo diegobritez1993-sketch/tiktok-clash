@@ -52,7 +52,7 @@ def duration(src):
 class CamEpisode:
     def __init__(self, src, events=(), cuts=(), fix=None, fix_phrases=None, punch=(), title="", kicker="", start=None, end=None,
                  pad=0.09, min_sil=0.32, min_keep=0.4, music_gain=0.0, seed=7, transitions=(), voice_pitch=0.94, sub_y=1560,
-                 script=None, zoom_base=1.0, face_y=0.40, face_x=0.5, tag=False, looks=None, sil_db=-35, img_eq=None, voice_light=False):
+                 script=None, zoom_base=1.0, face_y=0.40, face_x=0.5, tag=False, looks=None, sil_db=-35, img_eq=None, voice_light=False, fps=None, voice_af=None, detect=None):
         self.src = src if os.path.isabs(src) else os.path.join(ROOT, src)
         self.events = list(events); self.fix = fix or {}; self.fix_phrases = fix_phrases or {}; self.punch = list(punch)
         self.title, self.kicker = title, kicker
@@ -65,8 +65,10 @@ class CamEpisode:
         self.face_x, self.tag = face_x, tag
         self.img_eq = img_eq or "eq=contrast=1.06:saturation=1.12:brightness=0.015"
         self.voice_light = voice_light
+        # fps: cuadros por segundo de salida (60 desde el 18/12); voice_af: cadena de audio propia (ruido fuerte, ej. aire del auto)
+        self.fps, self.voice_af = fps or FPS, voice_af
         dur = duration(self.src)
-        rem = [(s, e if e is not None else dur) for s, e in silences(self.src, db=sil_db, d=min_sil)]
+        rem = [(s, e if e is not None else dur) for s, e in silences(self._detect_src(detect, voice_af), db=sil_db, d=min_sil)]
         rem = [(s + pad if s > 0.01 else 0.0, e - pad if e < dur - 0.01 else dur) for s, e in rem]
         rem += list(cuts)
         if start: rem.append((0.0, start))
@@ -82,6 +84,16 @@ class CamEpisode:
         self.work = os.path.join(ROOT, ".cache", "cam_" + os.path.splitext(os.path.basename(self.src))[0])
         os.makedirs(self.work, exist_ok=True)
 
+    def _detect_src(self, detect, voice_af):
+        """detect=True: buscar silencios sobre el audio ya limpio (sirve cuando hay ruido de fondo fuerte)."""
+        if not detect: return self.src
+        work = os.path.join(ROOT, ".cache", "cam_" + os.path.splitext(os.path.basename(self.src))[0]); os.makedirs(work, exist_ok=True)
+        out = os.path.join(work, "detect.wav")
+        if not os.path.exists(out):
+            af = (voice_af or "highpass=f=90,afftdn=nr=24:nf=-40:tn=1").format(pitch=1.0)
+            sh(["ffmpeg", "-y", "-loglevel", "error", "-i", self.src, "-vn", "-ac", "1", "-af", af, "-ar", "44100", out])
+        return out
+
     # ---- tiempo crudo -> tiempo editado ----
     def tmap(self, t):
         acc = 0.0
@@ -94,7 +106,7 @@ class CamEpisode:
     # ---- paso 1: cortar + limpiar ----
     def prep(self):
         vid, wav = os.path.join(self.work, "clean.mp4"), os.path.join(self.work, "clean.wav")
-        sig = json.dumps([self.keep, self.voice_pitch, self.img_eq, self.voice_light])
+        sig = json.dumps([self.keep, self.voice_pitch, self.img_eq, self.voice_light, self.fps, self.voice_af])
         stamp = os.path.join(self.work, "keep.json")
         if os.path.exists(vid) and os.path.exists(stamp) and open(stamp).read() == sig: return vid, wav
         lst = os.path.join(self.work, "list.txt"); segs = []
@@ -102,7 +114,7 @@ class CamEpisode:
             f = os.path.join(self.work, f"seg{i:02d}.mkv"); segs.append(f)
             sh(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{a:.3f}", "-i", self.src, "-t", f"{b - a:.3f}",
                 "-vf", "hqdn3d=1.5:1.5:6:6,scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,"
-                       "unsharp=5:5:0.75:5:5:0," + self.img_eq + ",fps=30",
+                       "unsharp=5:5:0.75:5:5:0," + self.img_eq + f",fps={self.fps}",
                 "-af", f"aresample=44100,afade=t=in:d=0.012,afade=t=out:st={max(0, b - a - 0.012):.3f}:d=0.012",
                 "-c:v", "libx264", "-preset", "fast", "-crf", "14", "-pix_fmt", "yuv420p", "-c:a", "pcm_s16le", f])
         open(lst, "w").write("".join(f"file '{f}'\n" for f in segs))
@@ -110,6 +122,7 @@ class CamEpisode:
         sh(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", cat])
         sh(["ffmpeg", "-y", "-loglevel", "error", "-i", cat, "-map", "0:v", "-c", "copy", vid,
             "-map", "0:a", "-ac", "1", "-af",
+            (self.voice_af.format(pitch=self.voice_pitch) + ",aresample=44100") if self.voice_af else
             (f"highpass=f=70,afftdn=nr=8:nf=-38:tn=1,rubberband=pitch={self.voice_pitch}:formant=shifted,lowshelf=f=160:g=2,"
              "alimiter=limit=0.89:attack=3:release=60,loudnorm=I=-15:TP=-1.5:LRA=11,aresample=44100") if self.voice_light else
             (f"highpass=f=75,lowpass=f=12000,afftdn=nr=14:nf=-32:tn=1,"
@@ -350,10 +363,10 @@ class CamEpisode:
         if preview_dir:
             os.makedirs(preview_dir, exist_ok=True)
             times = times or [0.5, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33]
-            want = {int(t * FPS): t for t in times}; ims = []
+            want = {int(t * self.fps): t for t in times}; ims = []
             for fi, raw in enumerate(self.frames(vid)):
                 if fi in want:
-                    im = self.frame_at(raw, fi / FPS, ws, seg, full_on); im.save(os.path.join(preview_dir, f"t{want[fi]:05.1f}.png"))
+                    im = self.frame_at(raw, fi / self.fps, ws, seg, full_on); im.save(os.path.join(preview_dir, f"t{want[fi]:05.1f}.png"))
                     ims.append(im.resize((270, 480)))
             sheet = Image.new("RGB", (270 * min(6, len(ims)), 480 * ((len(ims) + 5) // 6)))
             for i, im in enumerate(ims): sheet.paste(im, ((i % 6) * 270, (i // 6) * 480))
@@ -362,11 +375,11 @@ class CamEpisode:
             return
         aw = out + ".wav"; self.audio(wav, aw)
         p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
-                              "-r", str(FPS), "-i", "-", "-i", aw, "-c:v", "libx264", "-preset", "medium", "-crf", "19",
+                              "-r", str(self.fps), "-i", "-", "-i", aw, "-c:v", "libx264", "-preset", "medium", "-crf", "19",
                               "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out],
                              stdin=subprocess.PIPE)
         for fi, raw in enumerate(self.frames(vid)):
-            p.stdin.write(self.frame_at(raw, fi / FPS, ws, seg, full_on).tobytes())
+            p.stdin.write(self.frame_at(raw, fi / self.fps, ws, seg, full_on).tobytes())
         p.stdin.close(); p.wait(); os.remove(aw); print("ok", out, f"{self.total:.1f}s")
 
 
