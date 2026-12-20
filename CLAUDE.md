@@ -13,6 +13,11 @@
   no en cada corte) y cuando aparecen textos; cortar silencios y trabas; reducir ruido; voz un poco más grave y cálida;
   mejorar la imagen (cámara frontal); zooms dinámicos; "CLASH OF CLANS" grande al inicio; subtítulos; B-roll y stickers
   de `capturas/` como siempre pero **sin tapar la cara** (textos arriba, stickers chicos abajo a los costados).
+- **Formato VOZ EN OFF (desde el 19/12/2026)**: Diego graba solo la voz + grabaciones de pantalla; Claude le pasa el guion
+  con la lista de material por frase. Edición con `motor/voz_off.py` (episodio `episodios/AAAA-MM-DD_HHMM_vozoff-<slug>.py`,
+  crudos en `crudos/`): pantalla completa vertical 60 fps, texto palabra por palabra estilo Clash (Lilita One, clave en
+  amarillo), zooms, cortes con flash + whoosh, carteles con fechas, arte del kit. Sin modelo de transcripción en la nube:
+  los subtítulos se alinean al guion (si Diego improvisa, corregir `script`). TikTok `isAigc: false`.
 - En TikTok, los videos con cámara van con `isAigc: false` (las trivias siguen con `true`).
 - La tarea programada ahora hace SOLO trivias (lun/mié/vie corta, jue/dom larga, siempre 18:00). Ya no produce los
   videos de los otros pilares (esos los graba Diego). La sección "Tarea diaria" de abajo vale solo para el formato de
