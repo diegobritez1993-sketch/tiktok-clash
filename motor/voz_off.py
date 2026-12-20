@@ -38,10 +38,10 @@ def dur(f): return float(sh(['ffprobe', '-v', 'error', '-show_entries', 'format=
 
 
 # ---------------- audio ----------------
-def prep_audio(src, work, max_pause=0.38, pad=0.1, db=-38):
+def prep_audio(src, work, max_pause=0.38, pad=0.1, db=-38, tempo=1.0):
     raw = os.path.join(work, 'voz_raw.wav')
     sh(['ffmpeg', '-y', '-v', 'error', '-i', src, '-vn', '-ac', '1', '-ar', '48000', '-af',
-        'highpass=f=80,afftdn=nf=-28,rubberband=pitch=0.95:formant=preserved,equalizer=f=180:t=q:w=1:g=2.5,'
+        f'highpass=f=80,afftdn=nf=-28,atempo={tempo},'
         'acompressor=threshold=-20dB:ratio=3:attack=8:release=120:makeup=2,loudnorm=I=-14:TP=-1.5:LRA=9', raw])
     D = dur(raw); sil = [(s, e if e is not None else D) for s, e in silences(raw, db)]
     keep, t = [], 0.0
@@ -201,7 +201,7 @@ def pop_sfx(sr=48000):
 class Video:
     def __init__(self, cfg, work):
         self.c = cfg; self.work = work; os.makedirs(work, exist_ok=True)
-        self.voz = prep_audio(cfg['audio'], work, cfg.get('max_pause', 0.38))
+        self.voz = prep_audio(cfg['audio'], work, cfg.get('max_pause', 0.38), tempo=cfg.get('tempo', 1.0))
         self.D = dur(self.voz)
         self.words, self.bounds = align(self.voz, cfg['script'])
         json.dump({'words': self.words, 'bounds': self.bounds, 'D': self.D}, open(os.path.join(work, 'align.json'), 'w'), ensure_ascii=False, indent=0)

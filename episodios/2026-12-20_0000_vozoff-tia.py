@@ -3,10 +3,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import voz_off as V
 
 R = V.ROOT
-P = os.path.join(R, 'crudos/2026-12-19_2340_pantalla-tia.mp4')
+P = os.path.join(R, 'crudos/2026-12-19_pantalla-tia.mp4')
 A = os.path.join(R, 'crudos/2026-12-19_ataque-esports.mov')
 cfg = dict(
-    audio=os.path.join(R, 'crudos/2026-12-19_2340_voz-tia.mp4'),
+    audio=os.path.join(R, 'crudos/2026-12-19_voz-tia.mp4'),
+    tempo=1.3, max_pause=0.3,
     script=[
         "En Navidad siempre aparece la tía: “¿Y ese jueguito qué es?”",
         "“Es estrategia, tía. Tengo una aldea, un clan, guerras…”",
@@ -40,4 +41,4 @@ cfg = dict(
 )
 
 if __name__ == '__main__':
-    V.main(cfg, '/tmp/vozoff_tia')
+    V.main(cfg, '/tmp/vozoff_tia2')

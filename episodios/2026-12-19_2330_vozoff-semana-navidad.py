@@ -3,9 +3,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import voz_off as V
 
 R = V.ROOT
-P = os.path.join(R, 'crudos/2026-12-19_2240_pantalla-semana-navidad.mp4')
+P = os.path.join(R, 'crudos/2026-12-19_pantalla-semana-navidad.mp4')
 cfg = dict(
-    audio=os.path.join(R, 'crudos/2026-12-19_2240_voz-semana-navidad.mp4'),
+    audio=os.path.join(R, 'crudos/2026-12-19_voz-semana-navidad.mp4'),
+    tempo=1.3, max_pause=0.3,
     script=[
         "Esta semana en Clash pasa de todo… y si te dormís, te lo perdés.",
         "El lunes veintidós a las cinco de la mañana se termina el evento de forja: si no tenés el Hacha invernal, te quedan dos días.",
@@ -36,4 +37,4 @@ cfg = dict(
 )
 
 if __name__ == '__main__':
-    V.main(cfg, '/tmp/vozoff_semana')
+    V.main(cfg, '/tmp/vozoff_semana2')
