@@ -150,13 +150,13 @@ class TriviaLarga:
             if it.get("kicker"): paste(c, pill(it["kicker"], (214, 48, 32), 50), W / 2 - 230 if it.get("sticker") else W / 2, 230, back((lt - 0.1) / 0.3))
             y = 400; x = W / 2 - 230 if it.get("sticker") else W / 2
             for j, (txt, ck) in enumerate(it["lines"]):
-                im = fit(txt, 150, maxw=1100, fill={"w": WHITE, "y": YELLOW, "g": GREEN, "r": RED}[ck], stroke=12)
+                im = fit(txt, 150, maxw=880 if it.get("sticker") else 1100, fill={"w": WHITE, "y": YELLOW, "g": GREEN, "r": RED}[ck], stroke=12)
                 paste(c, im, x, y + im.height / 2, back((lt - 0.3 - 0.18 * j) / 0.35) * (1 + 0.02 * math.sin(lt * 4 + j)))
                 y += im.height - 10
             sub = it.get("sub", f"{self.n} PREGUNTAS · 30 SEGUNDOS CADA UNA")
-            paste(c, fit(sub, 52, maxw=1100, stroke=6, fill=GREY), x, y + 60, ease_out((lt - 1.2) / 0.4))
+            paste(c, fit(sub, 52, maxw=880 if it.get("sticker") else 1100, stroke=6, fill=GREY), x, y + 60, ease_out((lt - 1.2) / 0.4))
             if it.get("sticker"):
-                paste(c, cap_sticker(it["sticker"], 680, 700), 1480, 600 + 14 * math.sin(lt * 2.2), back((lt - 0.5) / 0.4))
+                paste(c, cap_sticker(it["sticker"], 620, 640), 1520, 600 + 14 * math.sin(lt * 2.2), back((lt - 0.5) / 0.4))
         elif part == "outro":
             c = background(self.intro.get("bg"), 4, t, lt); self.header(c, None, t)
             paste(c, fit("¿CUÁNTAS ACERTASTE?", 130, maxw=1700, fill=YELLOW, stroke=12), W / 2, 330, back((lt - 0.2) / 0.35))
