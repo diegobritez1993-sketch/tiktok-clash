@@ -1,7 +1,8 @@
 """Motor VOZ EN OFF (desde el 19/12/2026, estilo pedido por Diego).
 
 Diego graba solo la voz (audio) + grabaciones de pantalla del juego. Este motor arma un vertical 1080x1920 a 60 fps:
-  - voz limpia (pasa-altos, reducción de ruido, compresor, normalización, un poco más grave) y pausas largas acortadas;
+  - voz original de Diego (sin cambiar el tono) acelerada a 1,3x por defecto (`tempo`, pedido de Diego 19/12: le da
+    dinamismo), limpia (pasa-altos, reducción de ruido, compresor, normalización) y con pausas largas acortadas;
   - tomas a pantalla completa (recorte 9:16 del juego con zoom/paneo por keyframes, superresolución FSRCNN) o
     "card" (la pantalla entera, ej. menús, sobre fondo difuminado, con acercamiento lento);
   - texto palabra por palabra estilo Clash (Lilita One, blanco con borde negro, palabras clave en amarillo);
@@ -201,7 +202,7 @@ def pop_sfx(sr=48000):
 class Video:
     def __init__(self, cfg, work):
         self.c = cfg; self.work = work; os.makedirs(work, exist_ok=True)
-        self.voz = prep_audio(cfg['audio'], work, cfg.get('max_pause', 0.38), tempo=cfg.get('tempo', 1.0))
+        self.voz = prep_audio(cfg['audio'], work, cfg.get('max_pause', 0.3), tempo=cfg.get('tempo', 1.3))
         self.D = dur(self.voz)
         self.words, self.bounds = align(self.voz, cfg['script'])
         json.dump({'words': self.words, 'bounds': self.bounds, 'D': self.D}, open(os.path.join(work, 'align.json'), 'w'), ensure_ascii=False, indent=0)

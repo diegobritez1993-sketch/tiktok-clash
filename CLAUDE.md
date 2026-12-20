@@ -5,20 +5,23 @@
   - **Trivia corta**: lunes, miércoles y viernes a las **18:00** (TikTok 7762882 + Short YouTube 7849138), mismo formato
     de siempre (hook + 3 escenas `trivia` + outro, música y voz IA, `isAigc: true`).
   - **Trivia larga** (YouTube 16:9, ~4 min): jueves y domingo a las **18:00**, solo marca 7849138 (ver sección abajo).
-- **Todo lo demás lo graba Diego a cámara.** Claude le pasa los guiones (voseo, ~25-35 s, con loop: al final vuelve a
-  decir el inicio). Diego manda "Video 1, 2, 3...", Claude edita con `motor/camara.py` (episodio en
-  `episodios/AAAA-MM-DD_HHMM_camara-<slug>.py`, crudo en `crudos/`) y programa TikTok + Short de YouTube.
-- **Horarios de los videos con cámara: desde las 19:00, uno por hora (19, 20, 21, 22)**. Las trivias van a las 18:00.
-- **Estilo de edición con cámara (pedido de Diego)**: SIN música, solo efectos de sonido en transiciones (donde quede bien,
-  no en cada corte) y cuando aparecen textos; cortar silencios y trabas; reducir ruido; voz un poco más grave y cálida;
-  mejorar la imagen (cámara frontal); zooms dinámicos; "CLASH OF CLANS" grande al inicio; subtítulos; B-roll y stickers
-  de `capturas/` como siempre pero **sin tapar la cara** (textos arriba, stickers chicos abajo a los costados).
-- **Formato VOZ EN OFF (desde el 19/12/2026)**: Diego graba solo la voz + grabaciones de pantalla; Claude le pasa el guion
-  con la lista de material por frase. Edición con `motor/voz_off.py` (episodio `episodios/AAAA-MM-DD_HHMM_vozoff-<slug>.py`,
-  crudos en `crudos/`): pantalla completa vertical 60 fps, texto palabra por palabra estilo Clash (Lilita One, clave en
-  amarillo), zooms, cortes con flash + whoosh, carteles con fechas, arte del kit. Sin modelo de transcripción en la nube:
-  los subtítulos se alinean al guion (si Diego improvisa, corregir `script`). TikTok `isAigc: false`.
-- En TikTok, los videos con cámara van con `isAigc: false` (las trivias siguen con `true`).
+- **Desde el 19/12/2026 TODO lo que no es trivia es formato VOZ EN OFF** (Diego: "de ahora en más solo voz en off,
+  me gusta el dinamismo"). Ya NO se graba a cámara (`motor/camara.py` queda solo como referencia).
+  - Claude le pasa a Diego los guiones (voseo, ~25-35 s leídos, gancho fuerte, pregunta para comentar y loop: al final
+    vuelve a decir el inicio) y, debajo de cada frase, **qué material de juego necesita** (grabaciones de pantalla o
+    capturas concretas: su aldea, menús, ataques, chat del clan, perfil, etc.). Pilares de siempre: humor/"¿qué pasaría
+    si...?", tips, curiosidades/historia, comunidad, novedades/eventos (no solo novedades).
+  - Diego manda por cada video **un audio con su voz** + **grabaciones de pantalla**. Ojo: confirmar qué audio va con
+    qué guion (el 19/12 se invirtieron; si hay duda, preguntar o comparar duración/pausas con el guion).
+  - Edición con `motor/voz_off.py` (episodio `episodios/AAAA-MM-DD_HHMM_vozoff-<slug>.py`, referencia
+    `episodios/2026-12-20_0000_vozoff-tia.py`; crudos en `crudos/`): voz ORIGINAL (sin cambiar el tono) **a 1,3x**
+    (default del motor), pantalla completa vertical 60 fps, texto palabra por palabra estilo Clash (Lilita One, clave en
+    amarillo), zooms, cortes con flash + whoosh, carteles con fechas, arte del kit. Sin música salvo que Diego la pida.
+    No hay modelo de transcripción en la nube: los subtítulos se alinean al guion (si Diego improvisa, corregir `script`).
+  - Horarios: desde las 19:00, uno por hora (19, 20, 21, 22) salvo que Diego pida otros. Las trivias van a las 18:00.
+  - Tips para Diego al grabar: voz en lugar callado, pantalla en máxima calidad con zoom en el juego, mandar como
+    archivo (sin WhatsApp), no tocar edificios mientras graba la aldea.
+- En TikTok, los videos con voz en off (y los viejos con cámara) van con `isAigc: false` (las trivias siguen con `true`).
 - La tarea programada ahora hace SOLO trivias (lun/mié/vie corta, jue/dom larga, siempre 18:00). Ya no produce los
   videos de los otros pilares (esos los graba Diego). La sección "Tarea diaria" de abajo vale solo para el formato de
   las trivias cortas (investigación, verificación, imágenes, voz, títulos, hashtags, programación).
