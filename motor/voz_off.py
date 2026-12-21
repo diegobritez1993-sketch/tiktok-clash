@@ -14,7 +14,7 @@ audio YA editado; pills [dict(t0,t1,text,color)]; stickers [dict(t0,t1,path,x,y,
   shot: src=archivo, s0=segundo de inicio en el src, speed=1, mode="full" (a=(cx,cy,h) b=(cx,cy,h) en px del src)
         o "card" (z0, z1 escala).
 """
-import os, re, math, json, subprocess, sys
+import os, re, math, json, subprocess, sys, hashlib
 import numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
@@ -39,10 +39,11 @@ def dur(f): return float(sh(['ffprobe', '-v', 'error', '-show_entries', 'format=
 
 
 # ---------------- audio ----------------
-def prep_audio(src, work, max_pause=0.38, pad=0.1, db=-38, tempo=1.0):
+def prep_audio(src, work, max_pause=0.38, pad=0.1, db=-38, tempo=1.0, tal_cual=False):
     raw = os.path.join(work, 'voz_raw.wav')
+    # tal_cual (pedido de Diego 21/12, graba con micrófono): solo velocidad, sin limpieza, compresor ni normalización
     sh(['ffmpeg', '-y', '-v', 'error', '-i', src, '-vn', '-ac', '1', '-ar', '48000', '-af',
-        f'highpass=f=80,afftdn=nf=-28,atempo={tempo},'
+        f'atempo={tempo}' if tal_cual else f'highpass=f=80,afftdn=nf=-28,atempo={tempo},'
         'acompressor=threshold=-20dB:ratio=3:attack=8:release=120:makeup=2,loudnorm=I=-14:TP=-1.5:LRA=9', raw])
     D = dur(raw); sil = [(s, e if e is not None else D) for s, e in silences(raw, db)]
     keep, t = [], 0.0
@@ -147,20 +148,26 @@ def ease(x): x = min(1, max(0, x)); return x * x * (3 - 2 * x)
 
 # ---------------- fuentes de video ----------------
 class Clip:
-    def __init__(self, path, work, t0, t1, eq):
-        key = re.sub(r'\W', '_', f'{os.path.basename(path)}_{t0:.2f}_{t1:.2f}')
-        out = os.path.join(work, key + '.mp4')
-        if not os.path.exists(out):
-            sh(['ffmpeg', '-y', '-v', 'error', '-ss', f'{t0:.3f}', '-t', f'{t1 - t0 + 0.2:.3f}', '-i', path, '-an', '-r', '30', '-vf',
-                f'hqdn3d=1.5:1.5:3:3,{eq},unsharp=3:3:0.35', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '10', out])
-        cap = cv2.VideoCapture(out); self.fr = []
-        while True:
-            ok, f = cap.read()
-            if not ok: break
-            self.fr.append(f)
-        self.h, self.w = self.fr[0].shape[:2]
+    """Cuadros del src a 60 fps reales (memmap BGR), con color bt709 bien leído. Acepta imágenes fijas (jpg/png)."""
+    FPS = 60
 
-    def at(self, t): return self.fr[min(max(int(round(t * 30)), 0), len(self.fr) - 1)]
+    def __init__(self, path, work, t0, t1, eq):
+        if path.lower().endswith(('.jpg', '.png')):
+            self.fr = [cv2.imread(path)]; self.h, self.w = self.fr[0].shape[:2]; return
+        out = os.path.join(work, hashlib.md5(f'{path}{t0}{t1}{eq}'.encode()).hexdigest()[:12] + '.raw')
+        w, h = map(int, sh(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', path]).stdout.strip().strip(',').split(',')[:2])
+        if 'rotation=' in sh(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream_side_data=rotation', '-of', 'compact', path]).stdout: w, h = h, w
+        if not os.path.exists(out):
+            sh(['ffmpeg', '-y', '-v', 'error', '-ss', f'{t0:.3f}', '-t', f'{t1 - t0 + 0.2:.3f}', '-i', path, '-an', '-vf',
+                f'fps={self.FPS},scale=in_color_matrix=bt709:flags=accurate_rnd+full_chroma_int,format=gbrp,{eq},unsharp=3:3:0.35', '-pix_fmt', 'bgr24', '-f', 'rawvideo', out])
+        n = os.path.getsize(out) // (w * h * 3)
+        self.fr = np.memmap(out, np.uint8, 'r', shape=(n, h, w, 3)); self.h, self.w = h, w
+
+    def at(self, t): return np.asarray(self.fr[min(max(int(round(t * self.FPS)), 0), len(self.fr) - 1)])
+
+
+# color "más vivo sin sobresaturar" (Diego 21/12): vibrance (sube solo lo apagado) + medios más luminosos
+VIVO = "vibrance=intensity=0.3,curves=all='0/0 0.25/0.27 0.5/0.56 0.75/0.82 1/1'"
 
 
 def sr_crop(fr, cx, cy, h, outw, outh):
@@ -203,9 +210,13 @@ def pop_sfx(sr=48000):
 class Video:
     def __init__(self, cfg, work):
         self.c = cfg; self.work = work; os.makedirs(work, exist_ok=True)
-        self.voz = prep_audio(cfg['audio'], work, cfg.get('max_pause', 0.3), tempo=cfg.get('tempo', 1.3))
+        self.voz = prep_audio(cfg['audio'], work, cfg.get('max_pause', 0.3), db=cfg.get('db', -38), tempo=cfg.get('tempo', 1.3), tal_cual=cfg.get('tal_cual', False))
         self.D = dur(self.voz)
-        self.words, self.bounds = align(self.voz, cfg['script'], anchors=cfg.get('anchors'))
+        if cfg.get('words'):  # [(t0, palabra)] por frase, sacado de Whisper (motor/transcribir.py)
+            fl = [(t, w, k) for k, ws in enumerate(cfg['words']) for t, w in ws]
+            self.words = [[t, fl[i + 1][0] if i + 1 < len(fl) else self.D, w, k] for i, (t, w, k) in enumerate(fl)]
+            self.bounds = [0.0] + [max(0, ws[0][0] - 0.05) for ws in cfg['words'][1:]] + [self.D]
+        else: self.words, self.bounds = align(self.voz, cfg['script'], anchors=cfg.get('anchors'))
         json.dump({'words': self.words, 'bounds': self.bounds, 'D': self.D}, open(os.path.join(work, 'align.json'), 'w'), ensure_ascii=False, indent=0)
         self.kw = {k.lower() for k in cfg.get('keywords', [])}
         # resolver shots: t en segundos absolutos o ('s', k, frac) relativo a frase k
@@ -213,7 +224,7 @@ class Video:
         for s in cfg['shots']:
             t0, t1 = self.T(s['t0']), min(self.T(s['t1']), self.D)
             sp = s.get('speed', 1.0)
-            clip = Clip(s['src'], work, s.get('s0', 0), s.get('s0', 0) + (t1 - t0) * sp, s.get('eq', cfg.get('eq', 'eq=saturation=1.35:contrast=1.08:brightness=0.02')))
+            clip = Clip(s['src'], work, s.get('s0', 0), s.get('s0', 0) + (t1 - t0) * sp + 0.05, s.get('eq', cfg.get('eq', VIVO)))
             self.shots.append(dict(s, t0=t0, t1=t1, clip=clip, speed=sp))
         self.shots.sort(key=lambda s: s['t0'])
         self.cuts = [s['t0'] for s in self.shots[1:]]
@@ -267,6 +278,9 @@ class Video:
         t = i / FPS
         sh_ = [s for s in self.shots if s['t0'] <= t] or self.shots[:1]; s = sh_[-1]
         u = (t - s['t0']) / max(0.01, s['t1'] - s['t0']); fr = s['clip'].at((t - s['t0']) * s['speed'])
+        for x0, y0, x1, y1 in s.get('blur', []):  # tapar nombres de otros jugadores (px del src, toma quieta)
+            fr = np.array(fr)
+            fr[y0:y1, x0:x1] = cv2.GaussianBlur(fr[y0:y1, x0:x1], (0, 0), 9)
         # golpe de zoom al entrar a la toma
         kick = 0.07 * math.exp(-(t - s['t0']) / 0.12) if t >= s['t0'] else 0
         if s.get('mode', 'full') == 'full':
@@ -277,12 +291,13 @@ class Video:
             out = blur_bg(fr); z = s.get('z0', 1.0) + (s.get('z1', 1.12) - s.get('z0', 1.0)) * ease(u)
             z *= (1 + kick); fh, fw = fr.shape[:2]; tw = int(W * 0.96 * z); th = int(tw * fh / fw)
             fc = s.get('focus', (0.5, 0.5))
-            img = cv2.resize(fr, (tw, th), interpolation=cv2.INTER_CUBIC)
+            k_ = W * 0.96 * z / fw; fy = s.get('focus_y', 0.5)
+            x0 = W / 2 - fw * k_ / 2 - (fc[0] - 0.5) * (fw * k_ - W * 0.96); y0 = s.get('cy', 800) - fh * k_ * fy
+            M = np.float32([[k_, 0, x0], [0, k_, y0]])  # subpixel: el zoom no tiembla
+            xa, ya, xb, yb = max(0, int(x0)), max(0, int(y0)), min(W, int(x0 + fw * k_)), min(H, int(y0 + fh * k_))
+            img = cv2.warpAffine(fr, M, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
             bl = cv2.GaussianBlur(img, (0, 0), 1.4); img = cv2.addWeighted(img, 1.35, bl, -0.35, 0)
-            cy = s.get('cy', 800); x0 = int(W / 2 - tw * fc[0] + (tw * (fc[0] - 0.5)) * (1 - 1 / z)); y0 = int(cy - th / 2)
-            x0 = int(W / 2 - tw / 2 - (fc[0] - 0.5) * (tw - W * 0.96))
-            xa, ya, xb, yb = max(0, x0), max(0, y0), min(W, x0 + tw), min(H, y0 + th)
-            out[ya:yb, xa:xb] = img[ya - y0:yb - y0, xa - x0:xb - x0]
+            out[ya:yb, xa:xb] = img[ya:yb, xa:xb]
             cv2.rectangle(out, (xa, ya), (xb - 1, yb - 1), (255, 255, 255), 5)
         # flash en cortes
         for c in self.cuts:
@@ -309,7 +324,7 @@ class Video:
         sr = 48000
         import wave
         w = wave.open(self.voz); v = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
-        mix = v.copy(); wh = whoosh(); pp = pop_sfx()
+        mix = v.copy(); g = self.c.get('sfx', 1.0); wh = whoosh() * g; pp = pop_sfx() * g
         for c in self.cuts:
             k = int((c - 0.2) * sr)
             if k >= 0: mix[k:k + len(wh)] += wh[:len(mix[k:k + len(wh)])]
@@ -330,7 +345,8 @@ class Video:
     def build(self, out):
         mix = self.audio_mix(); n = int(self.D * FPS)
         p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
-                              '-i', mix, '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-maxrate', '12M', '-bufsize', '24M',
+                              '-i', mix, '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-maxrate', '16M', '-bufsize', '32M',
+                              '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
                               '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', '-shortest', out], stdin=subprocess.PIPE)
         for i in range(n):
             p.stdin.write(self.frame(i).tobytes())

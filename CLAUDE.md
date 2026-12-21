@@ -17,7 +17,13 @@
     `episodios/2026-12-20_0000_vozoff-tia.py`; crudos en `crudos/`): voz ORIGINAL (sin cambiar el tono) **a 1,3x**
     (default del motor), pantalla completa vertical 60 fps, texto palabra por palabra estilo Clash (Lilita One, clave en
     amarillo), zooms, cortes con flash + whoosh, carteles con fechas, arte del kit. Sin música salvo que Diego la pida.
-    No hay modelo de transcripción en la nube: los subtítulos se alinean al guion (si Diego improvisa, corregir `script`).
+    **Subtítulos con transcripción real (desde el 21/12)**: `python motor/transcribir.py <work>/voz.wav` (Whisper desde npm) da
+    los tiempos por palabra; pasarlos en `words` corrigiendo ortografía. Escribir lo que Diego DICE, no el guion (improvisa).
+  - Pedidos de Diego del 21/12: audio grabado con micrófono → `tal_cual=True` (sin limpiar ni comprimir, solo 1,3x y pausas);
+    colores **más vivos pero SIN saturación alta** (default `VIVO` del motor: vibrance + medios luminosos) y **fluidez a 60 fps
+    reales** (el motor ya lee los clips a 60). Cada toma tiene que mostrar lo que dice la frase: Diego manda varias cosas en un
+    solo video, hacer hoja de contacto por segundo antes de asignar. Nombres de compañeros del clan difuminados (`blur`).
+    Referencia nueva: `episodios/2026-12-21_2000_vozoff-constructor-renuncio.py`.
   - Horarios: desde las 19:00, uno por hora (19, 20, 21, 22) salvo que Diego pida otros. Las trivias van a las 18:00.
   - Tips para Diego al grabar: voz en lugar callado, pantalla en máxima calidad con zoom en el juego, mandar como
     archivo (sin WhatsApp), no tocar edificios mientras graba la aldea.
