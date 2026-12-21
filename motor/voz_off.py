@@ -9,7 +9,7 @@ Diego graba solo la voz (audio) + grabaciones de pantalla del juego. Este motor 
   - carteles (pill) con fechas/datos, stickers/arte del kit, flash + whoosh en cortes, "CLASH OF CLANS" al inicio.
 Los subtítulos se alinean al guion (no hay modelo de transcripción): las frases se anclan a las pausas de la voz.
 
-Config (dict): audio, script [frases], keywords {palabra}, shots [dict(t0,t1,src,mode,a,b,...)] con t en segundos del
+Config (dict): audio, script [frases], anchors [inicio de cada frase, opcional, si align() se corre], keywords {palabra}, shots [dict(t0,t1,src,mode,a,b,...)] con t en segundos del
 audio YA editado; pills [dict(t0,t1,text,color)]; stickers [dict(t0,t1,path,x,y,h)].
   shot: src=archivo, s0=segundo de inicio en el src, speed=1, mode="full" (a=(cx,cy,h) b=(cx,cy,h) en px del src)
         o "card" (z0, z1 escala).
@@ -61,7 +61,7 @@ def prep_audio(src, work, max_pause=0.38, pad=0.1, db=-38, tempo=1.0):
     return out
 
 
-def align(wav, script, db=-38):
+def align(wav, script, db=-38, anchors=None):
     """Palabras del guion con tiempos: frases ancladas a pausas, palabras repartidas por letras en los tramos con voz."""
     D = dur(wav); sil = [(s, e if e is not None else D) for s, e in silences(wav, db, 0.12)]
     voiced, t = [], 0.0
@@ -88,6 +88,7 @@ def align(wav, script, db=-38):
         if best and abs((best[0] + best[1]) / 2 - tb) < 1.6 and best[1] > bounds[-1] + 0.4: bounds.append(best[1])
         else: bounds.append(tb)
     bounds.append(D)
+    if anchors: bounds = [0.0] + list(anchors)[1:] + [D]  # inicio de cada frase puesto a mano (s del audio editado)
     words = []
     for k, s in enumerate(sents):
         a, b = bounds[k], bounds[k + 1]
@@ -204,7 +205,7 @@ class Video:
         self.c = cfg; self.work = work; os.makedirs(work, exist_ok=True)
         self.voz = prep_audio(cfg['audio'], work, cfg.get('max_pause', 0.3), tempo=cfg.get('tempo', 1.3))
         self.D = dur(self.voz)
-        self.words, self.bounds = align(self.voz, cfg['script'])
+        self.words, self.bounds = align(self.voz, cfg['script'], anchors=cfg.get('anchors'))
         json.dump({'words': self.words, 'bounds': self.bounds, 'D': self.D}, open(os.path.join(work, 'align.json'), 'w'), ensure_ascii=False, indent=0)
         self.kw = {k.lower() for k in cfg.get('keywords', [])}
         # resolver shots: t en segundos absolutos o ('s', k, frac) relativo a frase k
