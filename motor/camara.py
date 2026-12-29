@@ -17,6 +17,7 @@ Eventos (t0, t1 en segundos del crudo):
   dict(t0, t1, kind="sticker", path="capturas/kit_creador/x.png", x=860, y=1500, h=380, flip=False)
   dict(t0, t1, kind="card", path="capturas/x.jpg", y=520, w=900)                 -> tarjeta con marco
   dict(t0, t1, kind="full", path="capturas/x.jpg", ci=1)                         -> B-roll a pantalla completa
+  dict(t0, t1, kind="plain", path="capturas/x_1080x1920.jpg", zoom=0.05)        -> B-roll propio ya armado, sin tinte
   dict(t0, t1, kind="big", lines=[("TEXTO","y"),...], y=420, sizes=(110,130))  -> texto grande
   dict(t0, t1, kind="versus", title="...", left=("A","1"), right=("B","2"))
   dict(t0, t1, kind="icon", icon="chat", x=540, y=300, size=200)
@@ -255,6 +256,15 @@ class CamEpisode:
             if k == "full":
                 bg = E.cap_background(ev["path"], ev.get("ci", 1), t, lt)
                 bg.putalpha(int(255 * min(1, lt / 0.12) * out)); canvas.alpha_composite(bg)
+            elif k == "plain":
+                # B-roll propio ya armado (1080x1920): entra con zoom suave, sin desenfoque ni tinte
+                if not hasattr(self, "_plain"): self._plain = {}
+                if ev["path"] not in self._plain:
+                    self._plain[ev["path"]] = Image.open(os.path.join(ROOT, ev["path"])).convert("RGB").resize((W, H), Image.LANCZOS)
+                im = self._plain[ev["path"]]; z = 1.0 + ev.get("zoom", 0.05) * min(lt, 4) / 4
+                cw, ch = int(W / z), int(H / z); x0, y0 = (W - cw) // 2, (H - ch) // 2
+                im = im.crop((x0, y0, x0 + cw, y0 + ch)).resize((W, H), Image.BILINEAR).convert("RGBA")
+                im.putalpha(int(255 * min(1, lt / 0.12) * out)); canvas.alpha_composite(im)
             elif k == "card":
                 paste(canvas, E.cap_card(ev["path"], ev.get("w", 900)), ev.get("x", W / 2), ev.get("y", 560),
                       back(lt / 0.35) * out * (1 + 0.03 * min(lt, 3) / 3), rot=ev.get("rot", -2))
